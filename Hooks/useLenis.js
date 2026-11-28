@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import Lenis from "@studio-freight/lenis";
-export const useLenis = () => {
+
+export const useLenis = (enabled = true) => {
   useEffect(() => {
+    if (!enabled) return undefined;
     const lenis = new Lenis({
       smooth: true,
       duration: 1.2,
@@ -11,14 +13,16 @@ export const useLenis = () => {
       smoothTouch: true,
       touchMultiplier: 2,
     });
+    let frameId;
     function raf(time) {
       lenis.raf(time);
-      requestAnimationFrame(raf);
+      frameId = requestAnimationFrame(raf);
     }
-    requestAnimationFrame(raf);
+    frameId = requestAnimationFrame(raf);
 
     return () => {
+      if (frameId) cancelAnimationFrame(frameId);
       lenis.destroy();
     };
-  }, []);
+  }, [enabled]);
 };

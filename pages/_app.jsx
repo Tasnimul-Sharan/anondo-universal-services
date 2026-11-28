@@ -4,7 +4,17 @@ import Layout from "@/components/Layout";
 import { Analytics } from "@vercel/analytics/react";
 
 function MyApp({ Component, pageProps }) {
-  useLenis();
+  useLenis(!Component.adminPage);
+
+  if (Component.adminPage) {
+    return (
+      <>
+        <Component {...pageProps} />
+        <Analytics />
+      </>
+    );
+  }
+
   return (
     <Layout>
       <Component {...pageProps} />

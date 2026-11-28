@@ -21,6 +21,7 @@ export default function Navbar() {
     { name: "Services", path: "/services" },
     { name: "Training", path: "/training" },
     { name: "Gallery", path: "/gallery" },
+    { name: "Careers", path: "/career-opportunities" },
     { name: "Blogs", path: "/blogs" },
   ];
 
