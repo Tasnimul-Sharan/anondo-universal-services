@@ -108,28 +108,62 @@ export default apiHandler(["GET"], async (req, res) => {
 
   const { page, limit, offset } = pagination(req.query);
 
-  const countRes = await db.query(
-    `SELECT COUNT(*)::int AS total
-     FROM public.recruitment_applications a
-     INNER JOIN public.recruitment_jobs j ON j.id = a.job_id
-     ${whereClause}`,
-    values
-  );
+  const breakdownValues = [];
+  let statusJoinFilter = "";
+  if (req.query.status) {
+    breakdownValues.push(req.query.status);
+    statusJoinFilter = "AND a.status = $1";
+  }
+
+  const [countRes, listRes, breakdownRes] = await Promise.all([
+    db.query(
+      `SELECT COUNT(*)::int AS total
+       FROM public.recruitment_applications a
+       INNER JOIN public.recruitment_jobs j ON j.id = a.job_id
+       ${whereClause}`,
+      values
+    ),
+    db.query(
+      `SELECT
+         a.id, a.full_name, a.email, a.phone, a.status, a.rating,
+         a.expected_salary, a.availability, a.created_at, a.job_id,
+         j.title AS job_title, j.department AS job_department
+       FROM public.recruitment_applications a
+       INNER JOIN public.recruitment_jobs j ON j.id = a.job_id
+       ${whereClause}
+       ORDER BY a.created_at DESC
+       LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, limit, offset]
+    ),
+    db.query(
+      `SELECT
+         j.id,
+         j.title,
+         j.department,
+         j.status,
+         COUNT(a.id)::int AS count,
+         COUNT(a.id) FILTER (WHERE a.status = 'new')::int AS new_count
+       FROM public.recruitment_jobs j
+       LEFT JOIN public.recruitment_admin_job_order o ON o.job_id = j.id
+       LEFT JOIN public.recruitment_applications a
+         ON a.job_id = j.id ${statusJoinFilter}
+       WHERE j.status <> 'archived'
+          OR EXISTS (SELECT 1 FROM public.recruitment_applications a2 WHERE a2.job_id = j.id)
+       GROUP BY j.id, j.title, j.department, j.status, o.slot_time, o.slot_id, j.created_at
+       ORDER BY COUNT(a.id) DESC, COALESCE(o.slot_time, j.created_at) DESC`,
+      breakdownValues
+    ),
+  ]);
+
   const total = countRes.rows[0]?.total ?? 0;
+  const jobCounts = breakdownRes.rows;
+  const allPositionsTotal = jobCounts.reduce((sum, item) => sum + (item.count || 0), 0);
 
-  const listValues = [...values, limit, offset];
-  const { rows } = await db.query(
-    `SELECT
-       a.id, a.full_name, a.email, a.phone, a.status, a.rating,
-       a.expected_salary, a.availability, a.created_at, a.job_id,
-       j.title AS job_title, j.department AS job_department
-     FROM public.recruitment_applications a
-     INNER JOIN public.recruitment_jobs j ON j.id = a.job_id
-     ${whereClause}
-     ORDER BY a.created_at DESC
-     LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
-    listValues
-  );
-
-  res.status(200).json({ applications: rows, total, page });
+  res.status(200).json({
+    applications: listRes.rows,
+    total,
+    page,
+    jobCounts,
+    allPositionsTotal,
+  });
 });

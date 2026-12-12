@@ -43,6 +43,8 @@ export default function AdminDashboardPage() {
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [jobFilter, setJobFilter] = useState(null);
+  const [jobCounts, setJobCounts] = useState([]);
+  const [allPositionsTotal, setAllPositionsTotal] = useState(0);
   const [items, setItems] = useState([]);
   const [overview, setOverview] = useState(null);
   const [total, setTotal] = useState(0);
@@ -135,6 +137,10 @@ export default function AdminDashboardPage() {
           }
           setItems(data[endpoint] || []);
           setTotal(data.total || 0);
+          if (view === "applications") {
+            setJobCounts(data.jobCounts || []);
+            setAllPositionsTotal(data.allPositionsTotal ?? data.total ?? 0);
+          }
           if (view === "trash") {
             setCleanupPending(data.cleanupPending || 0);
           }
@@ -433,6 +439,88 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
+          {/* Per-Position Applicant Breakdown inside Applications */}
+          {view === "applications" && jobCounts.length > 0 && (
+            <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Applicants by Position{status ? ` (${status})` : ""}
+                </span>
+                {jobFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJobFilter(null);
+                      setPage(1);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-secondary hover:underline"
+                  >
+                    <FiX className="h-3.5 w-3.5" /> Show all positions ({allPositionsTotal})
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJobFilter(null);
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    !jobFilter
+                      ? "border-secondary bg-secondary text-white shadow-xs"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:border-secondary hover:bg-white"
+                  }`}
+                >
+                  <span>All Positions</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-bold ${
+                      !jobFilter ? "bg-white text-secondary" : "bg-slate-200/80 text-slate-800"
+                    }`}
+                  >
+                    {allPositionsTotal}
+                  </span>
+                </button>
+                {jobCounts.map((job) => {
+                  const active = jobFilter?.id === job.id;
+                  return (
+                    <button
+                      key={job.id}
+                      type="button"
+                      onClick={() => {
+                        setJobFilter(active ? null : { id: job.id, title: job.title });
+                        setPage(1);
+                      }}
+                      className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? "border-secondary bg-secondary text-white shadow-xs"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-secondary hover:bg-white"
+                      }`}
+                    >
+                      <span className="max-w-[240px] truncate">{job.title}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-bold ${
+                          active ? "bg-white text-secondary" : "bg-secondary/10 text-secondary"
+                        }`}
+                      >
+                        {job.count}
+                      </span>
+                      {!status && job.new_count > 0 && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                            active ? "bg-white/20 text-white" : "bg-primary/15 text-primary"
+                          }`}
+                        >
+                          +{job.new_count} new
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Filter & Search Toolbar for Jobs / Applications / Trash */}
           {["jobs", "applications", "trash"].includes(view) && (
             <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -455,6 +543,26 @@ export default function AdminDashboardPage() {
                     className="w-full rounded-xl border border-slate-300 bg-slate-50/70 py-2 pl-10 pr-3.5 text-sm text-slate-900 focus:border-secondary focus:bg-white focus:outline-none"
                   />
                 </div>
+              )}
+
+              {view === "applications" && jobCounts.length > 0 && (
+                <select
+                  value={jobFilter?.id || ""}
+                  onChange={(e) => {
+                    const selected = jobCounts.find((j) => j.id === e.target.value);
+                    setJobFilter(selected ? { id: selected.id, title: selected.title } : null);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by position"
+                  className="max-w-[260px] rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 py-2 text-sm font-medium text-slate-800 focus:border-secondary focus:bg-white focus:outline-none"
+                >
+                  <option value="">All Positions ({allPositionsTotal})</option>
+                  {jobCounts.map((job) => (
+                    <option key={job.id} value={job.id}>
+                      {job.title} ({job.count})
+                    </option>
+                  ))}
+                </select>
               )}
 
               {["jobs", "applications"].includes(view) && (
